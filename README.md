@@ -1,4 +1,4 @@
-# ai-workflow
+# ICM-AI-workflow-template
 
 Label a GitHub issue `ai-todo` and get back a tested PR, written to the repo's own standards, with
 you as reviewer and a per-model cost table in the description. Built on ICM: the repo's folders and
