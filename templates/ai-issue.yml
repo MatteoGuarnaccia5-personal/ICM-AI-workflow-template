@@ -1,0 +1,96 @@
+# Installed by ai-workflow. Runs the issue → PR pipeline when someone adds the `ai-todo` label.
+# Runs on YOUR self-hosted runner (labels: self-hosted + ai-workflow), never on GitHub-hosted machines.
+# The runner machine must already have git, python3, gh, claude and the repo's test toolchain (see README → Runner).
+# install.sh won't overwrite an edited copy.
+name: ai-issue
+
+on:
+  issues:
+    types: [labeled]
+
+concurrency:
+  group: ai-issue-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  run:
+    if: github.event.label.name == 'ai-todo'
+    runs-on: [self-hosted, ai-workflow]
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    env:
+      # The App ID may be saved as a variable or a secret; either works.
+      AI_APP_ID: ${{ vars.AI_APP_ID || secrets.AI_APP_ID }}
+      # Set ONE of these secrets: subscription (personal) or API key (work).
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      # Who acts on GitHub (opens the PR, changes labels, comments), first one set wins:
+      #   1. GitHub App (recommended): AI_APP_ID (variable or secret) + secret AI_APP_PRIVATE_KEY. Shows as <app>[bot].
+      #   2. Secret AI_GH_TOKEN: a PAT, e.g. of a machine user.
+      #   3. The default GITHUB_TOKEN: works, but your CI won't run on its PRs, and the person who
+      #      labelled the issue can't be requested as reviewer if they are also the PR's author.
+      # An App token lasts 1 hour, the same as timeout-minutes below.
+      - name: Get GitHub App token
+        id: app
+        if: env.AI_APP_ID != ''
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ env.AI_APP_ID }}
+          private-key: ${{ secrets.AI_APP_PRIVATE_KEY }}
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ steps.app.outputs.token || secrets.AI_GH_TOKEN || github.token }}
+
+      - name: Check runner tools
+        run: |
+          for t in git python3 gh claude; do
+            command -v "$t" >/dev/null || { echo "::error::runner is missing '$t' (see README → Runner)"; exit 1; }
+          done
+          claude --version
+
+      # ---- repo toolchain: anything the tests need that the runner machine lacks ----
+      # Prefer installing it on the machine once (e.g. brew install …).
+      # - run: pip install -r requirements.txt
+      # ------------------------------------------------------------------------------
+
+      - name: Configure git
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.AI_GH_TOKEN || github.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          HAS_PAT: ${{ secrets.AI_GH_TOKEN != '' }}
+        run: |
+          if [ -n "$APP_SLUG" ]; then
+            echo "Acting on GitHub as: ${APP_SLUG}[bot] (GitHub App)"
+            # Commits attributed to the App: <user id>+<slug>[bot]@users.noreply.github.com
+            id=$(gh api "/users/${APP_SLUG}%5Bbot%5D" --jq .id)
+            git config user.name  "${APP_SLUG}[bot]"
+            git config user.email "${id}+${APP_SLUG}[bot]@users.noreply.github.com"
+          else
+            if [ "$HAS_PAT" = true ]; then echo "::warning::No GitHub App set up: acting as the owner of AI_GH_TOKEN"
+            else echo "::warning::No GitHub App or AI_GH_TOKEN: acting as GITHUB_TOKEN (github-actions[bot])"; fi
+            git config user.name  "ai-workflow[bot]"
+            git config user.email "ai-workflow@users.noreply.github.com"
+          fi
+
+      - name: Run pipeline
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.AI_GH_TOKEN || github.token }}
+        run: >
+          python3 .ai/pipeline/_tools/run.py
+          --issue "${{ github.event.issue.number }}"
+          --labeler "${{ github.event.sender.login }}"
+
+      - name: Keep run outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-run-${{ github.event.issue.number }}-${{ github.run_attempt }}
+          path: .ai-run/
+          include-hidden-files: true
+          retention-days: 14

@@ -1,0 +1,37 @@
+{
+  "base_branch": "main",
+  "branches": {
+    "protected": [
+      "main",
+      "develop"
+    ],
+    "format": "feature/{issue}-{slug}",
+    "allowed_prefixes": [
+      "feature/",
+      "fix/",
+      "chore/",
+      "docs/"
+    ]
+  },
+  "commands": {
+    "setup": "",
+    "lint": "",
+    "typecheck": "",
+    "test": ""
+  },
+  "protected": [
+    ".env*",
+    "**/migrations/**",
+    "**/migrate/**",
+    "**/*.tfstate"
+  ],
+  "allowed_bash": [
+    "git diff:*",
+    "git status:*",
+    "git log:*",
+    "ls:*"
+  ],
+  "max_test_rounds": 4,
+  "escalate_after": 2,
+  "models": {}
+}

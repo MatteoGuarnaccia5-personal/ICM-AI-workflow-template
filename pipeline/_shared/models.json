@@ -1,0 +1,18 @@
+{
+  "_note": "Stage -> model. A repo may override any key in .ai/repo/config.json under \"models\".",
+  "01_triage": "claude-haiku-5-5",
+  "02_plan": { "simple": "claude-sonnet-5-5", "complex": "claude-opus-5-5" },
+  "03_implement": "claude-sonnet-5-5",
+  "04_fix": { "normal": "claude-sonnet-5-5", "escalated": "claude-opus-5-5" },
+  "05_review": "claude-sonnet-5-5",
+  "06_pr": "claude-haiku-5-5",
+  "fallback": "claude-sonnet-5-5",
+  "max_turns": {
+    "01_triage": 15,
+    "02_plan": 25,
+    "03_implement": 60,
+    "04_fix": 40,
+    "05_review": 20,
+    "06_pr": 8
+  }
+}
